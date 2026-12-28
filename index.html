@@ -1,0 +1,194 @@
+<!doctype html>
+<!-- The page where a crossword from Nyheds-kaffen is played (see nyhedskryds.js).
+     It knows nothing itself: the puzzle comes from the part of the link after "#", which browsers never
+     send to a web server. The rule below lets the page fetch and send nothing at all.
+     What has been typed is kept only in this browser. -->
+<html lang="da"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light only">
+<title>Nyheds-kaffen: krydsord</title>
+<style>
+:root{ --ink:#1d1d1b; --soft:#6b665e; --red:#c8102e; --rule:#e3ddd3; --sq:#f1ece4; --serif:Georgia,"Times New Roman",serif; --sans:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+*{ box-sizing:border-box; }
+html,body{ margin:0; background:#fff; color:var(--ink); }
+body{ font:16px/1.4 var(--sans); display:flex; flex-direction:column; min-height:100dvh; touch-action:manipulation; -webkit-text-size-adjust:100%; }
+header{ text-align:center; padding:8px 12px 6px; }
+h1{ font:900 21px/1.1 var(--serif); margin:0; }
+header p{ margin:2px 0 0; font-size:13px; color:var(--soft); }
+main{ flex:1; display:flex; flex-direction:column; align-items:center; padding:0 8px 10px; }
+#grid{ --s:max(var(--min), min(calc((100vw - 18px) / var(--cols)), calc((100dvh - 292px) / var(--rows)), 62px)); --min:min(calc((100vw - 18px) / var(--cols)), 36px);
+  display:grid; grid-template-columns:repeat(var(--cols),var(--s)); grid-auto-rows:var(--s); border:1px solid var(--ink); border-width:1px 0 0 1px; }
+#grid > div{ border:1px solid var(--ink); border-width:0 1px 1px 0; min-width:0; overflow:hidden; }
+.l{ display:flex; align-items:center; justify-content:center; font:700 calc(var(--s) * .56)/1 var(--serif); cursor:pointer; user-select:none; -webkit-user-select:none; }
+.l.word{ background:#fbe3e6; } .l.at{ background:#f4a9b4; } .l.wrong{ color:var(--red); text-decoration:line-through; } .l.given{ color:#1b5e2f; }
+.done .l{ background:#e9f6ec; }
+.q{ background:var(--sq); display:flex; flex-direction:column; }
+.q button{ all:unset; flex:1; min-height:0; display:flex; align-items:center; justify-content:center; text-align:center; position:relative; cursor:pointer; padding:0 1px;
+  font-size:calc(var(--s) * .18); line-height:1.05; text-transform:uppercase; overflow:hidden; overflow-wrap:anywhere; hyphens:auto; }
+.q button + button{ border-top:1px solid var(--ink); }
+.q button.on{ background:var(--red); color:#fff; } .q button:focus-visible{ outline:2px solid var(--red); outline-offset:-2px; }
+.q i{ position:absolute; right:1px; bottom:0; font-style:normal; font-size:calc(var(--s) * .17); color:var(--red); } .q .on i{ color:#fff; }
+.q .news{ font:700 calc(var(--s) * .19)/1 var(--sans); color:var(--red); } .q .on.news{ color:#fff; }
+#clue{ width:100%; max-width:600px; min-height:70px; margin:6px 0; display:flex; align-items:center; gap:4px; background:#f4f4f2; border-radius:12px; }
+#clue button{ all:unset; cursor:pointer; padding:14px 12px; font-size:22px; color:var(--red); } #clue button:focus-visible{ outline:2px solid var(--red); border-radius:12px; }
+#text{ flex:1; text-align:center; font:17px/1.3 var(--serif); padding:8px 0; overflow-wrap:anywhere; }
+#text small{ display:block; font:600 12px var(--sans); color:var(--soft); margin-bottom:2px; } #text b{ color:var(--red); letter-spacing:.05em; }
+#keys{ width:100%; max-width:600px; user-select:none; -webkit-user-select:none; }
+#keys div{ display:flex; gap:4px; justify-content:center; margin-bottom:4px; }
+#keys button{ flex:1; max-width:52px; height:40px; border:1px solid var(--rule); border-radius:7px; background:#fff; font:600 17px var(--sans); color:var(--ink); padding:0; box-shadow:0 1px 0 var(--rule); }
+#keys button:active{ background:var(--sq); } #keys button.wide{ max-width:78px; flex:1.5; }
+#help{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:4px; }
+#help button{ border:1px solid var(--red); color:var(--red); background:#fff; border-radius:10px; padding:9px 13px; font:600 14px var(--sans); }
+#end{ max-width:600px; width:100%; padding:14px 8px; } #end h2{ font:900 26px var(--serif); text-align:center; margin:6px 0 12px; }
+#end p{ font:16px/1.4 var(--serif); margin:0; padding:9px 0; border-top:1px solid var(--rule); } #end small{ display:block; font:600 12px var(--sans); color:var(--soft); } #end b{ color:var(--red); }
+#play{ display:contents; }
+#none{ text-align:center; padding:40px 20px; font:18px/1.5 var(--serif); }
+[hidden]{ display:none !important; }
+</style></head>
+<body>
+<header><h1 id="title">Nyheds-kaffen</h1><p id="date"></p></header>
+<main>
+  <p id="none" hidden>Krydset åbner fra knappen i dagens avis.<br>Find den i din mail, og tryk på “Løs krydset”.</p>
+  <div id="play" hidden>
+    <div id="grid"></div>
+    <div id="end" hidden aria-live="polite"></div>
+    <div id="clue"><button id="prev" aria-label="Forrige ord">‹</button><div id="text" aria-live="polite"></div><button id="next" aria-label="Næste ord">›</button></div>
+    <div id="keys"></div>
+    <div id="help"><button id="check">Tjek</button><button id="letter">Vis et bogstav</button><button id="all">Vis løsningen</button></div>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };   // text is only ever put in as text
+
+// [1, title, date, ["#ABC…", …], [[row, col, 0 across | 1 down, clue, source?, the word as written?], …]]
+function read() {
+  try {
+    const raw = atob(location.hash.slice(1).replace(/-/g, "+").replace(/_/g, "/"));
+    const [version, title, date, rows, clues] = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
+    if (version !== 1 || !rows.length || rows.length > 20 || rows.some(r => r.length !== rows[0].length || r.length > 20)) return null;
+    const isLetter = (r, c) => !!rows[r]?.[c] && rows[r][c] !== "#";
+    const words = clues.map(([r, c, down, text, source, as]) => {
+      const cells = [];
+      for (let i = 1; isLetter(r + (down ? i : 0), c + (down ? 0 : i)); i++) cells.push(`${r + (down ? i : 0)},${c + (down ? 0 : i)}`);
+      return { r, c, down: !!down, text: String(text), source: source && String(source), as: String(as || ""), cells };
+    }).filter(w => w.cells.length);
+    return words.length ? { title: String(title), date: String(date), rows, words, isLetter } : null;
+  } catch { return null; }
+}
+
+function start(P) {
+  const answer = at => { const [r, c] = at.split(","); return P.rows[r][c]; };
+  const squares = new Map(), typed = {}, given = new Set(), buttons = new Map();
+  // Kept in this browser, so the puzzle can be put away and finished later. Only the newest few.
+  const id = "kryds:" + location.hash.split("").reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+  try { const s = JSON.parse(localStorage.getItem(id) || "{}"); Object.assign(typed, s.typed); (s.given || []).forEach(x => given.add(x)); } catch {}
+  const keep = () => { try {
+    localStorage.setItem(id, JSON.stringify({ typed, given: [...given], at: Date.now() }));
+    const old = Object.keys(localStorage).filter(k => k.startsWith("kryds:")).map(k => [k, JSON.parse(localStorage.getItem(k)).at || 0]).sort((a, b) => b[1] - a[1]).slice(10);
+    old.forEach(([k]) => localStorage.removeItem(k));
+  } catch {} };
+
+  $("title").textContent = P.title; $("date").textContent = P.date; document.title = P.title;
+  $("none").hidden = true; $("play").hidden = false;
+  $("grid").style.setProperty("--cols", P.rows[0].length); $("grid").style.setProperty("--rows", P.rows.length);
+
+  let word = P.words[0], at = word.cells[0], over = false, wrong = new Set();
+  P.rows.forEach((row, r) => [...row].forEach((ch, c) => {
+    const key = `${r},${c}`;
+    if (ch !== "#") { const s = el("div", { className: "l" }); s.addEventListener("click", () => tap(key)); squares.set(key, s); $("grid").append(s); return; }
+    const box = el("div", { className: "q" });
+    for (const w of P.words.filter(w => w.r === r && w.c === c)) {
+      const b = el("button", { className: w.source ? "news" : "" }, el("span", { textContent: w.source ? "Nyhed" : w.text }), el("i", { textContent: w.down ? "▾" : "▸" }));
+      b.setAttribute("aria-label", w.text);
+      b.addEventListener("click", () => go(w));
+      buttons.set(w, b); box.append(b);
+    }
+    $("grid").append(box);
+  }));
+
+  const open = w => w.cells.find(x => !typed[x]);
+  function go(w) { word = w; at = w.cells[0]; draw(); }
+  function tap(key) {
+    const here = P.words.filter(w => w.cells.includes(key));
+    if (key === at && here.length > 1) word = here.find(w => w !== word);       // a second tap turns the corner
+    else if (!here.includes(word)) word = here.find(w => w.cells[0] === key) || here[0];
+    at = key; draw();
+  }
+  const step = n => go(P.words[(P.words.indexOf(word) + n + P.words.length) % P.words.length]);
+  function type(ch) {
+    if (over) return;
+    if (!given.has(at)) { typed[at] = ch; wrong.delete(at); }
+    const i = word.cells.indexOf(at);
+    at = word.cells[i + 1] || at;
+    after();
+  }
+  function erase() {
+    if (over) return;
+    if ((!typed[at] || given.has(at)) && word.cells.indexOf(at) > 0) at = word.cells[word.cells.indexOf(at) - 1];
+    if (!given.has(at)) { delete typed[at]; wrong.delete(at); }
+    after();
+  }
+  function after() { keep(); if ([...squares.keys()].every(x => typed[x] === answer(x))) finish(); else draw(); }
+  function move(dr, dc) {
+    const [r, c] = at.split(",").map(Number);
+    for (let i = 1; i < 20; i++) if (P.isLetter(r + dr * i, c + dc * i)) return tap(`${r + dr * i},${c + dc * i}`);
+  }
+
+  // A headline with the gap as underscores, or with the word in it.
+  function headline(w, full) {
+    const [before, ...rest] = w.text.split("___");
+    if (!rest.length) return [w.text];
+    return [before, el("b", { textContent: full ? w.as : w.cells.map(x => typed[x] || "_").join(" ") }), rest.join("___")];
+  }
+  function draw() {
+    for (const [key, s] of squares) {
+      s.textContent = typed[key] || "";
+      s.className = "l" + (word.cells.includes(key) && !over ? " word" : "") + (key === at && !over ? " at" : "") + (wrong.has(key) ? " wrong" : "") + (given.has(key) ? " given" : "");
+    }
+    for (const [w, b] of buttons) b.classList.toggle("on", w === word && !over);
+    $("text").replaceChildren(el("small", { textContent: word.source ? `Hvilket ord mangler? · ${word.source}` : `${word.cells.length} bogstaver ${word.down ? "nedad" : "vandret"}` }), ...headline(word));
+  }
+  function finish() {
+    over = true; $("grid").classList.add("done");
+    const news = P.words.filter(w => w.source);
+    $("end").replaceChildren(el("h2", { textContent: given.size === squares.size ? "Her er løsningen" : "Flot klaret! 🎉" }),
+      ...news.map(w => el("p", {}, el("small", { textContent: w.source }), ...headline(w, true))));
+    $("end").hidden = false; $("clue").hidden = $("keys").hidden = $("help").hidden = true;
+    draw();
+  }
+
+  for (const row of ["QWERTYUIOPÅ", "ASDFGHJKLÆØ", "ZXCVBNM"]) {
+    const line = el("div");
+    for (const ch of row) { const b = el("button", { textContent: ch }); b.addEventListener("click", () => type(ch)); line.append(b); }
+    if (row === "ZXCVBNM") { const b = el("button", { textContent: "⌫", className: "wide" }); b.setAttribute("aria-label", "Slet"); b.addEventListener("click", erase); line.append(b); }
+    $("keys").append(line);
+  }
+  $("prev").addEventListener("click", () => step(-1)); $("next").addEventListener("click", () => step(1));
+  $("check").addEventListener("click", () => { wrong = new Set([...squares.keys()].filter(x => typed[x] && typed[x] !== answer(x))); if (!wrong.size) { $("check").textContent = "Ingen fejl"; setTimeout(() => { $("check").textContent = "Tjek"; }, 1500); } draw(); });
+  $("letter").addEventListener("click", () => { const x = typed[at] === answer(at) ? word.cells.find(x => typed[x] !== answer(x)) : at; if (!x) return; at = x; given.add(x); typed[x] = answer(x); wrong.delete(x); at = open(word) || at; after(); });
+  let sure = 0;
+  $("all").addEventListener("click", () => {
+    if (!sure) { $("all").textContent = "Tryk igen for at vise"; sure = setTimeout(() => { sure = 0; $("all").textContent = "Vis løsningen"; }, 3000); return; }
+    for (const x of squares.keys()) { if (typed[x] !== answer(x)) typed[x] = answer(x); given.add(x); }
+    after();
+  });
+  addEventListener("keydown", e => {
+    if (over || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^[a-zæøå]$/i.test(e.key)) type(e.key.toUpperCase());
+    else if (e.key === "Backspace") erase();
+    else if (e.key === "Tab" && !document.activeElement?.closest("button")) step(e.shiftKey ? -1 : 1);
+    else if (e.key.startsWith("Arrow")) move(...{ ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key]);
+    else return;
+    e.preventDefault();
+  });
+  at = open(word) || at;
+  after();
+}
+
+const puzzle = read();
+if (puzzle) start(puzzle); else $("none").hidden = false;
+addEventListener("hashchange", () => location.reload());
+</script></body></html>
