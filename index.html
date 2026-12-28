@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- The page where a crossword from Nyheds-kaffen is played (see nyhedskryds.js).
+<!-- The page where a crossword from Nyheds-kaffen is played (see krydsen.js).
      It knows nothing itself: the puzzle comes from the part of the link after "#", which browsers never
      send to a web server. The rule below lets the page fetch and send nothing at all.
      What has been typed is kept only in this browser. -->
@@ -24,16 +24,16 @@ main{ flex:1; display:flex; flex-direction:column; align-items:center; padding:0
 .l.word{ background:#fbe3e6; } .l.at{ background:#f4a9b4; } .l.wrong{ color:var(--red); text-decoration:line-through; } .l.given{ color:#1b5e2f; }
 .done .l{ background:#e9f6ec; }
 .q{ background:var(--sq); display:flex; flex-direction:column; }
+.q.heart{ background:var(--red); color:#fff; align-items:center; justify-content:center; font-size:calc(var(--s) * .45); }
 .q button{ all:unset; flex:1; min-height:0; display:flex; align-items:center; justify-content:center; text-align:center; position:relative; cursor:pointer; padding:0 1px;
   font-size:calc(var(--s) * .18); line-height:1.05; text-transform:uppercase; overflow:hidden; overflow-wrap:anywhere; hyphens:auto; }
 .q button + button{ border-top:1px solid var(--ink); }
 .q button.on{ background:var(--red); color:#fff; } .q button:focus-visible{ outline:2px solid var(--red); outline-offset:-2px; }
 .q i{ position:absolute; right:1px; bottom:0; font-style:normal; font-size:calc(var(--s) * .17); color:var(--red); } .q .on i{ color:#fff; }
-.q .news{ font:700 calc(var(--s) * .19)/1 var(--sans); color:var(--red); } .q .on.news{ color:#fff; }
 #clue{ width:100%; max-width:600px; min-height:70px; margin:6px 0; display:flex; align-items:center; gap:4px; background:#f4f4f2; border-radius:12px; }
 #clue button{ all:unset; cursor:pointer; padding:14px 12px; font-size:22px; color:var(--red); } #clue button:focus-visible{ outline:2px solid var(--red); border-radius:12px; }
 #text{ flex:1; text-align:center; font:17px/1.3 var(--serif); padding:8px 0; overflow-wrap:anywhere; }
-#text small{ display:block; font:600 12px var(--sans); color:var(--soft); margin-bottom:2px; } #text b{ color:var(--red); letter-spacing:.05em; }
+#text small{ display:block; font:600 12px var(--sans); color:var(--soft); margin-bottom:2px; }
 #keys{ width:100%; max-width:600px; user-select:none; -webkit-user-select:none; }
 #keys div{ display:flex; gap:4px; justify-content:center; margin-bottom:4px; }
 #keys button{ flex:1; max-width:52px; height:40px; border:1px solid var(--rule); border-radius:7px; background:#fff; font:600 17px var(--sans); color:var(--ink); padding:0; box-shadow:0 1px 0 var(--rule); }
@@ -41,7 +41,6 @@ main{ flex:1; display:flex; flex-direction:column; align-items:center; padding:0
 #help{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:4px; }
 #help button{ border:1px solid var(--red); color:var(--red); background:#fff; border-radius:10px; padding:9px 13px; font:600 14px var(--sans); }
 #end{ max-width:600px; width:100%; padding:14px 8px; } #end h2{ font:900 26px var(--serif); text-align:center; margin:6px 0 12px; }
-#end p{ font:16px/1.4 var(--serif); margin:0; padding:9px 0; border-top:1px solid var(--rule); } #end small{ display:block; font:600 12px var(--sans); color:var(--soft); } #end b{ color:var(--red); }
 #play{ display:contents; }
 #none{ text-align:center; padding:40px 20px; font:18px/1.5 var(--serif); }
 [hidden]{ display:none !important; }
@@ -63,17 +62,17 @@ main{ flex:1; display:flex; flex-direction:column; align-items:center; padding:0
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };   // text is only ever put in as text
 
-// [1, title, date, ["#ABC…", …], [[row, col, 0 across | 1 down, clue, source?, the word as written?], …]]
+// [1, title, date, ["#ABC…", …], [[row, col, 0 across | 1 down, clue], …]]
 function read() {
   try {
     const raw = atob(location.hash.slice(1).replace(/-/g, "+").replace(/_/g, "/"));
     const [version, title, date, rows, clues] = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
     if (version !== 1 || !rows.length || rows.length > 20 || rows.some(r => r.length !== rows[0].length || r.length > 20)) return null;
     const isLetter = (r, c) => !!rows[r]?.[c] && rows[r][c] !== "#";
-    const words = clues.map(([r, c, down, text, source, as]) => {
+    const words = clues.map(([r, c, down, text]) => {
       const cells = [];
       for (let i = 1; isLetter(r + (down ? i : 0), c + (down ? 0 : i)); i++) cells.push(`${r + (down ? i : 0)},${c + (down ? 0 : i)}`);
-      return { r, c, down: !!down, text: String(text), source: source && String(source), as: String(as || ""), cells };
+      return { r, c, down: !!down, text: String(text), cells };
     }).filter(w => w.cells.length);
     return words.length ? { title: String(title), date: String(date), rows, words, isLetter } : null;
   } catch { return null; }
@@ -99,9 +98,10 @@ function start(P) {
   P.rows.forEach((row, r) => [...row].forEach((ch, c) => {
     const key = `${r},${c}`;
     if (ch !== "#") { const s = el("div", { className: "l" }); s.addEventListener("click", () => tap(key)); squares.set(key, s); $("grid").append(s); return; }
-    const box = el("div", { className: "q" });
+    const corner = !r && !c && !P.words.some(w => !w.r && !w.c);
+    const box = el("div", { className: corner ? "q heart" : "q", textContent: corner ? "♥" : "" });
     for (const w of P.words.filter(w => w.r === r && w.c === c)) {
-      const b = el("button", { className: w.source ? "news" : "" }, el("span", { textContent: w.source ? "Nyhed" : w.text }), el("i", { textContent: w.down ? "▾" : "▸" }));
+      const b = el("button", {}, el("span", { textContent: w.text }), el("i", { textContent: w.down ? "▾" : "▸" }));
       b.setAttribute("aria-label", w.text);
       b.addEventListener("click", () => go(w));
       buttons.set(w, b); box.append(b);
@@ -137,25 +137,17 @@ function start(P) {
     for (let i = 1; i < 20; i++) if (P.isLetter(r + dr * i, c + dc * i)) return tap(`${r + dr * i},${c + dc * i}`);
   }
 
-  // A headline with the gap as underscores, or with the word in it.
-  function headline(w, full) {
-    const [before, ...rest] = w.text.split("___");
-    if (!rest.length) return [w.text];
-    return [before, el("b", { textContent: full ? w.as : w.cells.map(x => typed[x] || "_").join(" ") }), rest.join("___")];
-  }
   function draw() {
     for (const [key, s] of squares) {
       s.textContent = typed[key] || "";
       s.className = "l" + (word.cells.includes(key) && !over ? " word" : "") + (key === at && !over ? " at" : "") + (wrong.has(key) ? " wrong" : "") + (given.has(key) ? " given" : "");
     }
     for (const [w, b] of buttons) b.classList.toggle("on", w === word && !over);
-    $("text").replaceChildren(el("small", { textContent: word.source ? `Hvilket ord mangler? · ${word.source}` : `${word.cells.length} bogstaver ${word.down ? "nedad" : "vandret"}` }), ...headline(word));
+    $("text").replaceChildren(el("small", { textContent: `${word.cells.length} bogstaver ${word.down ? "nedad" : "vandret"}` }), word.text);
   }
   function finish() {
     over = true; $("grid").classList.add("done");
-    const news = P.words.filter(w => w.source);
-    $("end").replaceChildren(el("h2", { textContent: given.size === squares.size ? "Her er løsningen" : "Flot klaret! 🎉" }),
-      ...news.map(w => el("p", {}, el("small", { textContent: w.source }), ...headline(w, true))));
+    $("end").replaceChildren(el("h2", { textContent: given.size === squares.size ? "Her er løsningen" : "Flot klaret! 🎉" }));
     $("end").hidden = false; $("clue").hidden = $("keys").hidden = $("help").hidden = true;
     draw();
   }
